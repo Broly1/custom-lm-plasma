@@ -18,6 +18,20 @@ cp -a "$src/look-and-feel/." /usr/share/plasma/look-and-feel/
 cp -a "$src/wallpapers/." /usr/share/wallpapers/
 chown -R root:root /usr/share/icons/MintBreeze* /usr/share/color-schemes/MintBreezeGreen* \
     /usr/share/plasma/look-and-feel/org.mintbreezegreen.* "$WALL"
+# Mint Breeze draws the Mint tools' app icons (mintupdate, mintinstall...). KDE's icon loader then
+# resolves a status or category icon such as mintupdate-up-to-date-symbolic (tray) or
+# mintinstall-games-symbolic (Software Manager) to that app icon, by shortening the name, before it
+# looks in hicolor where the exact icon is. Link those exact icons into the themes so they win.
+for t in MintBreeze MintBreeze-Dark; do
+    for app in /usr/share/icons/$t/scalable/apps/mint*.svg; do
+        prefix=$(basename "$app" .svg)
+        for f in /usr/share/icons/hicolor/scalable/*/"$prefix"-*.svg /usr/share/icons/hicolor/48x48/*/"$prefix"-*.png; do
+            [ -e "$f" ] || continue
+            dest="/usr/share/icons/$t/scalable/apps/$(basename "$f")"
+            [ -e "$dest" ] || ln -s "$f" "$dest"
+        done
+    done
+done
 for t in MintBreeze MintBreeze-Dark; do gtk-update-icon-cache -q -f "/usr/share/icons/$t" || true; done
 
 # mintsystem copies Mint's stock logo over /usr/share/icons/*/scalable/places/{start-here,distributor-logo}.svg

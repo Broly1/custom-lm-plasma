@@ -29,17 +29,6 @@ WRAPPER
     chmod 755 "$app"
 done
 
-# Software Sources never sets a program name, so its Wayland app id is "mintSources.py" (from the
-# script's file name), which matches no desktop entry: Plasma showed the generic Wayland icon for it
-# in the task manager. A copy of its entry with StartupWMClass ties the window to it; it goes in
-# /usr/local/share/applications, which comes first in XDG_DATA_DIRS and which package upgrades
-# leave alone. (System Administration sets "mintsysadm" itself and already matches.)
-mkdir -p /usr/local/share/applications
-grep -v '^StartupWMClass=' /usr/share/applications/mintsources.desktop |
-    sed '/^\[Desktop Entry\]/a StartupWMClass=mintSources.py' > /usr/local/share/applications/mintsources.desktop
-grep -q '^StartupWMClass=mintSources.py$' /usr/local/share/applications/mintsources.desktop ||
-    { echo "root-apps: could not add StartupWMClass to Software Sources' entry" >&2; exit 1; }
-
 # root's GTK look: Breeze with the Mint Breeze Dark colours, Mint Breeze icons
 for v in gtk-3.0 gtk-4.0; do
     mkdir -p "/root/.config/$v"
