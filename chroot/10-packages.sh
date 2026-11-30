@@ -41,6 +41,18 @@ CINNAMON_PACKAGES="
     cinnamon-control-center-data cinnamon-l10n cinnamon-session-common libcinnamon-control-center1
     libcinnamon-menu-3-0 libcinnamon-menu-3-0-dbg cinnamon-dbg cinnamon-control-center-dbg"
 
+# Left behind by Mint's Cinnamon ISO, which marks every package as manually installed, so autoremove
+# never takes them: Cinnamon's JavaScript engine and window manager data, Nemo's extension library,
+# LightDM's library, the XApp desktop portal (Cinnamon/MATE/Xfce only), and a MATE panel with Mint's
+# MATE menu and Metacity. Nothing else depends on them (checked against the built image).
+DESKTOP_LEFTOVERS="
+    cjs libcjs0 libcjs-dbg muffin-common gir1.2-nemo-3.0 libnemo-extension1 liblightdm-gobject-1-0
+    xdg-desktop-portal-xapp
+    mintmenu mate-panel mate-panel-common mate-desktop mate-desktop-common mate-menus mate-polkit
+    mate-polkit-common metacity metacity-common libmetacity3 libmateweather1t64 libmateweather-common
+    libmate-panel-applet-4-1 libmate-menu2 libmate-desktop-2-17t64 gir1.2-matepanelapplet-4.0
+    gir1.2-matemenu-2.0 gir1.2-matedesktop-2.0"
+
 # One updater: Update Manager. It already updates Plasma (Plasma comes from the Ubuntu archive like
 # every other package) and Flatpaks. Discover would be a second updater with its own notifier, and it
 # pulls in unattended-upgrades, a third one that installs updates on its own; stock Mint ships
@@ -69,7 +81,7 @@ $APT install $KDE_PACKAGES
 keep="$(only_installed $KEEP $(dpkg-query -W -f='${Package}\n' 'mint-backgrounds-*' 2>/dev/null)) $KDE_PACKAGES"
 apt-mark manual $keep >/dev/null
 
-purge=$(only_installed $CINNAMON_PACKAGES $GTK_REPLACED $PLASMA_DUPLICATES budgie-sddm-theme)
+purge=$(only_installed $CINNAMON_PACKAGES $DESKTOP_LEFTOVERS $GTK_REPLACED $PLASMA_DUPLICATES budgie-sddm-theme)
 
 # dry run first: stop if the purge would take anything we keep
 gone=$(apt-get -s purge $purge | sed -n 's/^Purg \([^ ]*\).*/\1/p')
@@ -120,5 +132,10 @@ show-cinnamon-updates=false
 auto-update-cinnamon-spices=false
 EOF
 glib-compile-schemas /usr/share/glib-2.0/schemas
+
+# nothing of Cinnamon, LightDM or the MATE panel may be left
+left=$(dpkg-query -W -f='${db:Status-Abbrev} ${Package}\n' 2>/dev/null | awk '$1 ~ /^ii/ {print $2}' |
+    grep -E '^(cinnamon|nemo|muffin|cjs$|libcjs0|libcjs-dbg|lightdm|slick-greeter|mintmenu|mate-panel|metacity)' || true)
+[ -z "$left" ] || { echo "packages: still installed:" $left >&2; exit 1; }
 
 echo "packages: KDE Plasma + SDDM installed, Cinnamon + LightDM removed"

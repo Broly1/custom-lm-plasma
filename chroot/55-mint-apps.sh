@@ -92,6 +92,60 @@ done
 hide gparted.desktop
 hide org.freedesktop.IBus.Setup.desktop
 
+# Default apps: Mint's list (mintsystem copies it over /usr/share/applications/mimeapps.list at every
+# boot) names the Cinnamon edition's GTK apps, which this edition removes, so most file types had no
+# installed default and Plasma fell back on whatever claimed the type first (PDFs went to Okular's
+# hidden helper entry, EPUB to the removed Book Reader).
+# /etc/xdg/kde-mimeapps.list comes first in Plasma and mintsystem leaves it alone: Mint's list with
+# each removed app replaced by the app that replaces it here, and music in Elisa.
+python3 - /usr/share/ubuntu-system-adjustments/mimeapps.list /etc/xdg/kde-mimeapps.list "$DST" "$SRC" <<'EOF'
+import os, sys
+src, dst, *appdirs = sys.argv[1:]
+REPLACE = {
+    "io.github.celluloid_player.Celluloid.desktop": "org.kde.haruna.desktop",
+    "xviewer.desktop": "org.kde.gwenview.desktop", "org.gnome.eog.desktop": "org.kde.gwenview.desktop",
+    "shotwell.desktop": "org.kde.gwenview.desktop",
+    "org.gnome.FileRoller.desktop": "org.kde.ark.desktop", "engrampa.desktop": "org.kde.ark.desktop",
+    "xreader.desktop": "org.kde.okular.desktop", "xepub.desktop": "org.kde.okular.desktop",
+    "org.gnome.Rhythmbox3.desktop": "org.kde.elisa.desktop",
+    "org.x.editor.desktop": "org.kde.kate.desktop",
+    "nemo.desktop": "org.kde.dolphin.desktop", "caja-folder-handler.desktop": "org.kde.dolphin.desktop",
+    "thunar.desktop": "org.kde.dolphin.desktop",
+    "yelp.desktop": "org.kde.khelpcenter.desktop",
+    "gdebi.desktop": "captain.desktop", "apturl.desktop": "captain.desktop",
+}
+installed = set()
+for base in appdirs:
+    for d, _, files in os.walk(base):
+        installed |= {os.path.relpath(os.path.join(d, f), base).replace("/", "-") for f in files if f.endswith(".desktop")}
+out, section = ["# Linux Mint KDE Plasma: Mint's default apps, with the KDE apps that replace the removed GTK ones",
+                "[Default Applications]"], None
+for line in open(src, encoding="utf-8"):
+    line = line.strip()
+    if line.startswith("["):
+        section = line
+        continue
+    if section != "[Default Applications]" or "=" not in line:
+        continue
+    mime, apps = line.split("=", 1)
+    chain = []
+    for app in apps.split(";"):
+        if mime.startswith("audio/") and app == "io.github.celluloid_player.Celluloid.desktop":
+            app = "org.kde.elisa.desktop"      # music in the music player, as Plasma does
+        app = REPLACE.get(app, app)
+        if app and app in installed and app not in chain:
+            chain.append(app)
+    if chain:
+        out.append(mime + "=" + ";".join(chain) + ";")
+open(dst, "w", encoding="utf-8").write("\n".join(out) + "\n")
+EOF
+for check in application/pdf=org.kde.okular image/jpeg=org.kde.gwenview video/mp4=org.kde.haruna audio/mpeg=org.kde.elisa \
+             application/zip=org.kde.ark text/plain=org.kde.kate inode/directory=org.kde.dolphin \
+             x-scheme-handler/apt=captain; do
+    grep -q "^${check%%=*}=${check#*=}.desktop;" /etc/xdg/kde-mimeapps.list ||
+        { echo "mint-apps: ${check%%=*} does not open in ${check#*=}" >&2; exit 1; }
+done
+
 # One entry per name in the menu
 dups=$(python3 /tmp/mintkde/files/menu-duplicates.py "$DST" "$SRC")
 [ -z "$dups" ] || { printf 'mint-apps: the Plasma menu would show these twice:\n%s\n' "$dups" >&2; exit 1; }
