@@ -7,7 +7,8 @@
 #            @ -> /   @home -> /home   @log -> /var/log   @pkg -> /var/cache/apt
 #            mount options rw,relatime,compress=zstd:3 (ssd and discard=async are automatic)
 #   swap: zram the size of RAM (systemd-zram-generator), no swap partition or swapfile
-#   snapshots: Timeshift in Btrfs mode, browsable from the GRUB menu through grub-btrfs
+#   snapshots: Timeshift in Btrfs mode, one before every package change, bootable from the GRUB
+#   menu (shown for 5 s) through grub-btrfs
 #
 # Kernels stay in /boot inside @, so a Timeshift restore brings back the matching kernel and modules.
 # Manual partitioning is unchanged. Runs inside the chroot.
@@ -131,4 +132,48 @@ ExecStart=/usr/bin/grub-btrfsd --syslog --timeshift-auto
 EOF
 systemctl enable grub-btrfsd.service
 
-echo "btrfs: automatic installs use Btrfs (@ @home @log @pkg), zram, Timeshift + grub-btrfs"
+# ---------------------------------------------------------------- GRUB menu: reachable snapshots
+# Mint hides the GRUB menu (timeout 0), so grub-btrfs's "snapshots" submenu could only be reached
+# by pressing Esc at the right moment. Show it for 5 seconds, as Arch does.
+cat > /etc/default/grub.d/60_mint-kde.cfg <<'EOF'
+# Linux Mint KDE Plasma: show the boot menu, with its Btrfs snapshots submenu (grub-btrfs)
+GRUB_TIMEOUT_STYLE=menu
+GRUB_TIMEOUT=5
+EOF
+
+# ---------------------------------------------------------------- snapshot before every update
+# Like snap-pac on Arch: before apt or Update Manager changes packages, Timeshift takes a Btrfs
+# snapshot, so a bad update can be undone from Timeshift or by booting the snapshot from GRUB.
+# Only once Timeshift has been set up in Btrfs mode, never in the live session, at most one per
+# 10 minutes (apt runs dpkg several times per upgrade), and the newest 5 of them are kept.
+# It can never stop an update.
+cat > /usr/libexec/mint-kde-apt-snapshot <<'EOF'
+#!/bin/sh
+# Linux Mint KDE Plasma: Timeshift snapshot before package changes (DPkg::Pre-Invoke)
+conf=/etc/timeshift/timeshift.json
+stamp=/run/mint-kde-apt-snapshot
+keep=5
+comment="Before package changes"
+command -v timeshift >/dev/null || exit 0
+grep -qs '"btrfs_mode" : "true"' "$conf" && grep -qs '"do_first_run" : "false"' "$conf" || exit 0
+grep -qs 'boot=casper' /proc/cmdline && exit 0
+[ "$(stat -c %d:%i /)" = "$(stat -c %d:%i /proc/1/root/. 2>/dev/null)" ] || exit 0   # not in a chroot
+if [ -e "$stamp" ] && [ $(( $(date +%s) - $(stat -c %Y "$stamp") )) -lt 600 ]; then exit 0; fi
+touch "$stamp"
+echo "Creating a Timeshift snapshot before the package changes..."
+timeshift --create --comments "$comment" --tags O --scripted >/dev/null 2>&1 || {
+    echo "Timeshift could not create a snapshot; continuing"; exit 0; }
+# keep the newest $keep of these snapshots (snapshot names are dates, so they sort by age)
+timeshift --list --scripted 2>/dev/null |
+    awk -v c="$comment" 'index($0, c) { for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]{4}-[0-9]{2}-[0-9]{2}_/) print $i }' |
+    sort -r | tail -n +$((keep + 1)) |
+    while read -r snap; do timeshift --delete --snapshot "$snap" --scripted >/dev/null 2>&1; done
+exit 0
+EOF
+chmod 755 /usr/libexec/mint-kde-apt-snapshot
+cat > /etc/apt/apt.conf.d/80mint-kde-timeshift <<'EOF'
+// Linux Mint KDE Plasma: a Timeshift snapshot before package changes (see the script)
+DPkg::Pre-Invoke { "if [ -x /usr/libexec/mint-kde-apt-snapshot ]; then /usr/libexec/mint-kde-apt-snapshot; fi || true"; };
+EOF
+
+echo "btrfs: automatic installs use Btrfs (@ @home @log @pkg), zram, Timeshift (snapshot before updates) + grub-btrfs"
