@@ -20,6 +20,14 @@ chown -R root:root /usr/share/icons/MintBreeze* /usr/share/color-schemes/MintBre
     /usr/share/plasma/look-and-feel/org.mintbreezegreen.* "$WALL"
 for t in MintBreeze MintBreeze-Dark; do gtk-update-icon-cache -q -f "/usr/share/icons/$t" || true; done
 
+# mintsystem copies Mint's stock logo over /usr/share/icons/*/scalable/places/{start-here,distributor-logo}.svg
+# at every boot (15-mint-logos.overwrite). cp follows symlinks, so a symlink there would get the menu
+# logo it points to (start-here-kde.svg) replaced with the stock one: those must be regular files.
+for f in /usr/share/icons/MintBreeze*/scalable/places/start-here.svg \
+         /usr/share/icons/MintBreeze*/scalable/places/distributor-logo.svg; do
+    [ -L "$f" ] && { echo "theme: $f is a symlink; mintsystem would overwrite its target" >&2; exit 1; }
+done
+
 # The layouts load the wallpaper from ~/.local/share (where install.sh puts it); here it is in /usr/share.
 for lnf in $LIGHT $DARK; do
     sed -i 's|"file://" + userDataPath("wallpapers", "MintBreezeGreen")|"file://'"$WALL"'"|' \
