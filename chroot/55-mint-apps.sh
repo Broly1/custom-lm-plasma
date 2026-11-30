@@ -65,4 +65,19 @@ for n in mintdrivers mintbackup mintreport mintwelcome; do
     done
 done
 
-echo "mint-apps: each Mint tool is in the Plasma menu once and shows its own icon"
+# Installed but kept out of the menu: GParted is there only for the live installer's manual
+# partitioning (the installer removes both from the installed system; KDE Partition Manager is the
+# menu's partition editor), and IBus's own preferences duplicate Mint's Input Method tool.
+hide() {
+    [ -f "$SRC/$1" ] || { echo "mint-apps: $1 not installed, skipped"; return 0; }
+    awk '/^\[/ { section = $0 } !(section == "[Desktop Entry]" && /^NoDisplay=/) { print }
+         $0 == "[Desktop Entry]" { print "NoDisplay=true" }' "$SRC/$1" > "$DST/$1"
+}
+hide gparted.desktop
+hide org.freedesktop.IBus.Setup.desktop
+
+# One entry per name in the menu
+dups=$(python3 /tmp/mintkde/files/menu-duplicates.py "$DST" "$SRC")
+[ -z "$dups" ] || { printf 'mint-apps: the Plasma menu would show these twice:\n%s\n' "$dups" >&2; exit 1; }
+
+echo "mint-apps: each app is in the Plasma menu once, and Mint tools show their own icons"

@@ -22,13 +22,16 @@ KDE_PACKAGES="
     filelight print-manager kde-spectacle haruna elisa skanpage kolourpaint
     qbittorrent kdeconnect libreoffice-kf6"
 
-# GTK apps with a KDE counterpart above (Cinnamon's own apps are in CINNAMON_PACKAGES)
+# Apps with a KDE counterpart above (Cinnamon's own apps are in CINNAMON_PACKAGES), so the menu has
+# one app per job. Thingy (Mint's document library) needs Xreader; Okular replaces both. Mint 27's
+# System Monitor (superlight), Terminal (velocitty) and Archive Manager (unfold): Plasma System
+# Monitor, Konsole and Ark. KWrite (only recommended by kde-baseapps): Kate.
 GTK_REPLACED="
     xed xreader xviewer pix drawing celluloid rhythmbox transmission-gtk transmission-common
     gnome-calculator gnome-font-viewer gucharmap seahorse simple-scan
     system-config-printer gnome-screenshot gnome-system-monitor baobab gnome-terminal
-    onboard gufw blueman touchegg libreoffice-gtk3
-    thingy"     # Thingy (Mint's document library) needs Xreader; Okular replaces both
+    onboard gufw blueman touchegg libreoffice-gtk3 thingy
+    superlight velocitty unfold kwrite"
 
 CINNAMON_PACKAGES="
     mint-meta-cinnamon cinnamon cinnamon-core cinnamon-session cinnamon-common

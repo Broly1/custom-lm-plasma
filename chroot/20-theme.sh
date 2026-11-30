@@ -134,8 +134,8 @@ INI
 grep -v -E 'gtk-theme-name|decoration-layout' /etc/skel/.config/gtk-3.0/settings.ini \
     > /etc/skel/.config/gtk-4.0/settings.ini
 # GTK on Wayland reads its theme from GSettings, where mint-artwork sets Mint-Y-Aqua; a later
-# override file wins
-cat > /usr/share/glib-2.0/schemas/zz-mint-kde.gschema.override <<'EOF'
+# override file wins (10-packages.sh already has zz-mint-kde.gschema.override)
+cat > /usr/share/glib-2.0/schemas/zz-mint-kde-gtk.gschema.override <<'EOF'
 # Linux Mint KDE Plasma: GTK apps start in Mint Breeze Dark
 [org.gnome.desktop.interface]
 gtk-theme='Breeze'
