@@ -5,12 +5,15 @@ default look. It follows the steps used to convert the `mint27` test VM.
 
 ```sh
 sudo ./build-iso.sh                         # input: ~/Music/linuxmint-27-cinnamon-64bit-beta.iso
-sudo ./build-iso.sh -i other.iso -o out.iso -w /path/to/workdir
+sudo ./build-iso.sh -i other.iso -o out.iso -w /path/to/workdir -t /path/to/mint-breeze-green
 ```
+
+The theme comes from the separate [Mint Breeze](../mint-theme) project: by default `../mint-theme/mint-breeze-green`
+(override with `-t` or `THEME=`).
 
 Output: `out/linuxmint-27-kde-plasma-64bit.iso` (+ `.sha256`). It boots on BIOS and UEFI, including Secure Boot,
 because Mint's signed shim and GRUB are kept. Needs root, `xorriso`, `squashfs-tools`, `curl`, internet access for
-apt and the grub-btrfs download, and about 15 GB free in the workdir (`iso/work/` by default, which must be on a Linux filesystem).
+apt and the grub-btrfs download, and about 15 GB free in the workdir (`work/` by default, which must be on a Linux filesystem).
 
 | Step | What it does |
 |---|---|

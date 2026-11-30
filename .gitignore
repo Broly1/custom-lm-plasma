@@ -1,0 +1,5 @@
+# build tree and output (build-iso.sh)
+work/
+out/
+vm/
+build.log
