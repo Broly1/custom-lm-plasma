@@ -51,7 +51,7 @@ for lnf in $LIGHT $DARK; do
 done
 
 # Plasma's default panel pins Discover, which this edition removes (it showed as a blank launcher):
-# pin Mint's Software Manager in its place (mintinstall-kde.desktop is its entry for Plasma).
+# pin Mint's Software Manager in its place (mintinstall.py.desktop, its Plasma entry: 55-mint-apps.sh).
 for lnf in $LIGHT $DARK; do
     cat >> "/usr/share/plasma/look-and-feel/$lnf/contents/layouts/org.kde.plasma.desktop-layout.js" <<'EOF'
 
@@ -62,13 +62,12 @@ for (var p = 0; p < allPanels.length; p++) {
     for (var t = 0; t < tasks.length; t++) {
         tasks[t].currentConfigGroup = ["General"]
         tasks[t].writeConfig("launchers", ["applications:systemsettings.desktop",
-            "applications:mintinstall-kde.desktop", "preferred://filemanager", "preferred://browser"])
+            "applications:mintinstall.py.desktop", "preferred://filemanager", "preferred://browser"])
     }
 }
 EOF
 done
-[ -f /usr/share/applications/mintinstall-kde.desktop ] ||
-    { echo "theme: mintinstall-kde.desktop missing, the panel launcher would be blank" >&2; exit 1; }
+# (mintinstall.py.desktop is Software Manager's Plasma entry, made by 55-mint-apps.sh, which checks it)
 
 # Mint's own wallpapers in Plasma's wallpaper picker, as on the VM
 mkdir -p /usr/share/wallpapers/LinuxMint
