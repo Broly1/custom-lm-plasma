@@ -12,9 +12,11 @@ for app in $APPS; do
     [ -e "$app" ] || [ -e "$app.real" ] || { echo "root-apps: $app not installed, skipped"; continue; }
     dpkg-divert --quiet --local --rename --divert "$app.real" --add "$app"
     cat > "$app" <<WRAPPER
-#!/bin/sh
+#!/bin/bash
 # Linux Mint KDE Plasma: open this administrator tool as a native Wayland window under pkexec.
-# The real program is $app.real (diverted with dpkg-divert).
+# The real program is $app.real (diverted with dpkg-divert). It runs under its own name (exec -a):
+# a GTK program takes its Wayland app id from that name, and Plasma finds the window's icon
+# through it ($(basename "$app") matches its menu entry, $(basename "$app").real matches nothing).
 if [ "\$(id -u)" = 0 ] && [ -z "\$WAYLAND_DISPLAY" ] && [ -n "\$PKEXEC_UID" ]; then
     for s in /run/user/"\$PKEXEC_UID"/wayland-[0-9]*; do
         case \$s in *.lock) continue ;; esac
@@ -24,7 +26,7 @@ if [ "\$(id -u)" = 0 ] && [ -z "\$WAYLAND_DISPLAY" ] && [ -n "\$PKEXEC_UID" ]; t
         fi
     done
 fi
-exec $app.real "\$@"
+exec -a $app $app.real "\$@"
 WRAPPER
     chmod 755 "$app"
 done
