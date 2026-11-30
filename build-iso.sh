@@ -4,12 +4,13 @@
 #
 #   sudo ./build-iso.sh [-i linuxmint-27-cinnamon-64bit.iso] [-o linuxmint-27-kde-plasma-64bit.iso] [-w workdir]
 #                       [-t mint-breeze-green]   (the theme; default: ../mint-theme/mint-breeze-green)
+# Without -i, the input is the Linux Mint Cinnamon ISO in lmiso/ (put exactly one there).
 # Needs root (chroot, apt), xorriso, squashfs-tools and internet access for apt.
 # The steps that change the system are chroot/NN-*.sh, run in order inside the chroot.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 
-IN=${IN:-/home/broly/Music/linuxmint-27-cinnamon-64bit-beta.iso}
+IN=${IN:-}          # default: the Cinnamon ISO in lmiso/
 OUT=${OUT:-$here/out/linuxmint-27-kde-plasma-64bit.iso}
 WORK=${WORK:-$here/work}
 # Mint Breeze lives in its own project (mint-theme), next to this one
@@ -23,7 +24,7 @@ GRUB_BTRFS_SHA256=4fe2f8a49b39e3e561fc51bbc5a0f81a7222c1e9ef8672e014e0ba3bedad20
 while getopts i:o:w:t:h opt; do
     case $opt in
         i) IN=$OPTARG ;; o) OUT=$OPTARG ;; w) WORK=$OPTARG ;; t) THEME=$OPTARG ;;
-        *) sed -n '2,8p' "$0"; exit 2 ;;
+        *) sed -n '2,9p' "$0"; exit 2 ;;
     esac
 done
 
@@ -31,7 +32,17 @@ done
 for t in xorriso unsquashfs mksquashfs chroot curl sha256sum; do
     command -v $t >/dev/null || { echo "missing: $t" >&2; exit 1; }
 done
-[ -f "$IN" ] || { echo "input ISO not found: $IN" >&2; exit 1; }
+if [ -z "$IN" ]; then
+    # the Linux Mint Cinnamon ISO dropped into lmiso/ (not a Plasma ISO this project made)
+    set -- "$here"/lmiso/*cinnamon*.iso
+    if [ ! -f "$1" ]; then
+        echo "no input ISO: download the Linux Mint 27 Cinnamon ISO into $here/lmiso/ (or pass it with -i)" >&2; exit 1
+    elif [ $# -gt 1 ]; then
+        echo "more than one Cinnamon ISO in $here/lmiso/: keep only one there, or pass the one to use with -i" >&2; exit 1
+    fi
+    IN=$1
+fi
+[ -f "$IN" ] || { echo "input ISO not found: $IN (check the path given to -i)" >&2; exit 1; }
 [ -f "$THEME/install.sh" ] || { echo "Mint Breeze theme not found: $THEME (use -t)" >&2; exit 1; }
 THEME=$(cd "$THEME" && pwd)
 case $(findmnt -no FSTYPE -T "$(dirname "$WORK")") in
