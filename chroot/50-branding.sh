@@ -20,7 +20,8 @@ sed -i \
 
 # Mint Welcome only knows Cinnamon/MATE/Xfce and hides "Settings" and "Colors" on anything
 # else. Add a KDE branch: System Settings, the Global Theme page for the themes button, and
-# Plasma's firewall settings for the Firewall button (gufw is replaced by plasma-firewall).
+# Plasma's firewall settings for the Firewall button (gufw is replaced by plasma-firewall), with
+# those pages' icons (the Firewall and Colors icons, gufw and cs-color, went with gufw and Cinnamon).
 mw=/usr/lib/linuxmint/mintwelcome/mintwelcome.py
 if [ -f "$mw" ] && ! grep -q 'XDG_CURRENT_DESKTOP") == "KDE"' "$mw"; then
     dpkg-divert --quiet --local --divert "$mw.dist" --add "$mw" 2>/dev/null || true
@@ -51,6 +52,9 @@ s = s.replace(
 ''',
     '''        if os.getenv("XDG_CURRENT_DESKTOP") == "KDE":
             builder.get_object("button_gufw").connect("clicked", lambda b: subprocess.Popen(["systemsettings", "kcm_firewall"]))
+            # the pages' own icons: gufw's and Cinnamon's (cs-color) were removed with them
+            builder.get_object("image_gufw").set_from_icon_name("preferences-security-firewall", Gtk.IconSize.DIALOG)
+            builder.get_object("image_new_features7").set_from_icon_name("preferences-desktop-theme-global", Gtk.IconSize.DIALOG)
         else:
             builder.get_object("button_gufw").connect("clicked", self.launch, "gufw")
 ''', 1)
