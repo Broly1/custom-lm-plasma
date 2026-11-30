@@ -112,6 +112,41 @@ with open("/etc/xdg/kdeglobals", "w") as f:
     out.write(f, space_around_delimiters=False)
 EOF
 
+# GTK apps (Mint Welcome autostarts in the live session) do not read kdeglobals: until the first-login
+# script applies the global theme they would open in Mint's light Mint-Y-Aqua, then turn dark.
+# Start them dark: Breeze with the Mint Breeze Dark colours for every new user (/etc/skel, which the
+# live user and installed users are made from), and the same as the system-wide GTK defaults.
+for v in gtk-3.0 gtk-4.0; do
+    mkdir -p "/etc/skel/.config/$v"
+    install -m 644 /tmp/mintkde/files/gtk/colors.css "/etc/skel/.config/$v/colors.css"
+    echo "@import 'colors.css';" > "/etc/skel/.config/$v/gtk.css"
+done
+cat > /etc/skel/.config/gtk-3.0/settings.ini <<'INI'
+[Settings]
+gtk-theme-name=Breeze
+gtk-application-prefer-dark-theme=true
+gtk-icon-theme-name=MintBreeze-Dark
+gtk-cursor-theme-name=breeze_cursors
+gtk-cursor-theme-size=24
+gtk-font-name=Noto Sans,  10
+gtk-decoration-layout=icon:minimize,maximize,close
+INI
+grep -v -E 'gtk-theme-name|decoration-layout' /etc/skel/.config/gtk-3.0/settings.ini \
+    > /etc/skel/.config/gtk-4.0/settings.ini
+# GTK on Wayland reads its theme from GSettings, where mint-artwork sets Mint-Y-Aqua; a later
+# override file wins
+cat > /usr/share/glib-2.0/schemas/zz-mint-kde.gschema.override <<'EOF'
+# Linux Mint KDE Plasma: GTK apps start in Mint Breeze Dark
+[org.gnome.desktop.interface]
+gtk-theme='Breeze'
+icon-theme='MintBreeze-Dark'
+cursor-theme='breeze_cursors'
+color-scheme='prefer-dark'
+EOF
+glib-compile-schemas /usr/share/glib-2.0/schemas
+[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.desktop.interface gtk-theme)" = "'Breeze'" ] ||
+    { echo "theme: the GTK theme default is not Breeze" >&2; exit 1; }
+
 w() { f=$1; shift; kwriteconfig6 --file "/etc/xdg/$f" "$@"; }
 w plasmarc     --group Theme --key name default
 w kcminputrc   --group Mouse --key cursorTheme breeze_cursors

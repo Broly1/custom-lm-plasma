@@ -29,21 +29,10 @@ WRAPPER
     chmod 755 "$app"
 done
 
-# root's GTK look: Breeze with the Mint Breeze Dark colours, Mint Breeze icons
+# root's GTK look: the same dark Breeze setup 20-theme.sh gives new users in /etc/skel
+mkdir -p /root/.config
 for v in gtk-3.0 gtk-4.0; do
-    mkdir -p "/root/.config/$v"
-    install -m 644 /tmp/mintkde/files/gtk/colors.css "/root/.config/$v/colors.css"
-    echo "@import 'colors.css';" > "/root/.config/$v/gtk.css"
+    [ -f "/etc/skel/.config/$v/settings.ini" ] || { echo "root-apps: /etc/skel/.config/$v missing" >&2; exit 1; }
+    rm -rf "/root/.config/$v"; cp -a "/etc/skel/.config/$v" "/root/.config/$v"
 done
-cat > /root/.config/gtk-3.0/settings.ini <<'INI'
-[Settings]
-gtk-theme-name=Breeze
-gtk-application-prefer-dark-theme=true
-gtk-icon-theme-name=MintBreeze-Dark
-gtk-cursor-theme-name=breeze_cursors
-gtk-cursor-theme-size=24
-gtk-font-name=Noto Sans,  10
-gtk-decoration-layout=icon:minimize,maximize,close
-INI
-grep -v -E 'gtk-theme-name|decoration-layout' /root/.config/gtk-3.0/settings.ini > /root/.config/gtk-4.0/settings.ini
 echo "root-apps: Software Sources, System Administration and Timeshift open as Wayland windows"
