@@ -1,0 +1,139 @@
+#!/bin/sh
+# Build "Linux Mint 27 KDE Plasma": the Linux Mint Cinnamon ISO remastered with KDE Plasma 6,
+# SDDM and Mint Breeze Dark as the default look, for the live session and installed systems.
+#
+#   sudo ./build-iso.sh [-i linuxmint-27-cinnamon-64bit.iso] [-o linuxmint-27-kde-plasma-64bit.iso] [-w workdir]
+#
+# Needs root (chroot, apt), xorriso, squashfs-tools and internet access for apt.
+# The steps that change the system are iso/chroot/NN-*.sh, run in order inside the chroot.
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+repo=$(dirname "$here")
+
+IN=${IN:-/home/broly/Music/linuxmint-27-cinnamon-64bit-beta.iso}
+OUT=${OUT:-$here/out/linuxmint-27-kde-plasma-64bit.iso}
+WORK=${WORK:-$here/work}
+EDITION="KDE Plasma"
+VOLID="Linux Mint 27 KDE Plasma 64-bit"     # 31 of the 32 characters an ISO label may have
+# grub-btrfs is not packaged in Ubuntu: a pinned release, checked against its sha256
+GRUB_BTRFS_URL=https://github.com/Antynea/grub-btrfs/archive/refs/tags/v4.14.tar.gz
+GRUB_BTRFS_SHA256=4fe2f8a49b39e3e561fc51bbc5a0f81a7222c1e9ef8672e014e0ba3bedad20c6
+
+while getopts i:o:w:h opt; do
+    case $opt in
+        i) IN=$OPTARG ;; o) OUT=$OPTARG ;; w) WORK=$OPTARG ;;
+        *) sed -n '2,9p' "$0"; exit 2 ;;
+    esac
+done
+
+[ "$(id -u)" = 0 ] || { echo "run as root: sudo $0" >&2; exit 1; }
+for t in xorriso unsquashfs mksquashfs chroot curl sha256sum; do
+    command -v $t >/dev/null || { echo "missing: $t" >&2; exit 1; }
+done
+[ -f "$IN" ] || { echo "input ISO not found: $IN" >&2; exit 1; }
+case $(findmnt -no FSTYPE -T "$(dirname "$WORK")") in
+    vfat|exfat|ntfs|ntfs3|fuseblk) echo "workdir must be on a Linux filesystem" >&2; exit 1 ;;
+esac
+
+iso=$WORK/iso        # ISO contents
+root=$WORK/root      # the live system
+log() { printf '\n\033[1;32m==> %s\033[0m\n' "$*"; }
+
+# ---------------------------------------------------------------- mounts for the chroot
+mounted=""
+bind() { mkdir -p "$root$1"; mount --bind "$1" "$root$1"; mounted="$root$1 $mounted"; }
+cleanup() {
+    for m in $mounted; do umount -l "$m" 2>/dev/null || true; done
+    mounted=""
+    rm -f "$root/usr/sbin/policy-rc.d"
+    if [ -e "$root/etc/resolv.conf.mintkde" ] || [ -L "$root/etc/resolv.conf.mintkde" ]; then
+        rm -f "$root/etc/resolv.conf"; mv "$root/etc/resolv.conf.mintkde" "$root/etc/resolv.conf"
+    fi
+}
+trap cleanup EXIT INT TERM
+
+# ---------------------------------------------------------------- 1. unpack
+log "Unpacking $IN"
+rm -rf "$WORK"; mkdir -p "$iso" "$(dirname "$OUT")"
+log "Downloading grub-btrfs"
+curl -fsSL -o "$WORK/grub-btrfs.tar.gz" "$GRUB_BTRFS_URL"
+echo "$GRUB_BTRFS_SHA256  $WORK/grub-btrfs.tar.gz" | sha256sum -c --quiet ||
+    { echo "grub-btrfs download does not match its checksum" >&2; exit 1; }
+xorriso -osirrox on -indev "$IN" -extract / "$iso" 2>/dev/null
+chmod -R u+w "$iso"
+unsquashfs -f -d "$root" "$iso/casper/filesystem.squashfs"
+kernel_before=$(ls "$root"/boot/vmlinuz-* | sort -V | tail -1)
+
+# ---------------------------------------------------------------- 2. customise inside the chroot
+log "Preparing the chroot"
+bind /dev; bind /dev/pts; bind /proc; bind /sys
+# a private /run: the host's would let package scripts reach the host's D-Bus and systemd
+mount -t tmpfs tmpfs "$root/run"; mounted="$root/run $mounted"
+mv "$root/etc/resolv.conf" "$root/etc/resolv.conf.mintkde"
+cp -L /etc/resolv.conf "$root/etc/resolv.conf"
+printf '#!/bin/sh\nexit 101\n' > "$root/usr/sbin/policy-rc.d"; chmod 755 "$root/usr/sbin/policy-rc.d"   # start no services
+rm -rf "$root/tmp/mint-breeze-green" "$root/tmp/mintkde"
+cp -a "$repo/mint-breeze-green" "$root/tmp/mint-breeze-green"
+cp -a "$here/chroot" "$root/tmp/mintkde"
+cp -a "$here/files" "$root/tmp/mintkde/files"
+mkdir -p "$root/tmp/mintkde/grub-btrfs"
+tar -xzf "$WORK/grub-btrfs.tar.gz" -C "$root/tmp/mintkde/grub-btrfs" --strip-components=1
+
+for step in "$root"/tmp/mintkde/[0-9][0-9]-*.sh; do
+    log "chroot: $(basename "$step")"
+    chroot "$root" /usr/bin/env -i HOME=/root PATH=/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 \
+        /bin/sh "/tmp/mintkde/$(basename "$step")"
+done
+cleanup
+rm -rf "$root/tmp/mint-breeze-green" "$root/tmp/mintkde"
+
+# ---------------------------------------------------------------- 3. kernel (only if apt brought a new one)
+kernel_after=$(ls "$root"/boot/vmlinuz-* | sort -V | tail -1)
+if [ "$kernel_after" != "$kernel_before" ]; then
+    log "New kernel $(basename "$kernel_after"): updating casper's kernel and initrd"
+    v=${kernel_after#*vmlinuz-}
+    cp "$kernel_after" "$iso/casper/vmlinuz"
+    cp "$root/boot/initrd.img-$v" "$iso/casper/initrd.lz"
+fi
+
+# ---------------------------------------------------------------- 4. live filesystem
+log "Writing the manifest and squashfs (xz, this takes a while)"
+chroot "$root" dpkg-query -W --showformat='${Package}\t${Version}\n' > "$iso/casper/filesystem.manifest"
+# packages the installer removes afterwards: keep only those still in the image
+if [ -f "$iso/casper/filesystem.manifest-remove" ]; then
+    cut -f1 "$iso/casper/filesystem.manifest" | sed 's/:amd64$//' > "$WORK/installed"
+    grep -Fxf "$WORK/installed" "$iso/casper/filesystem.manifest-remove" > "$WORK/remove" || true
+    mv "$WORK/remove" "$iso/casper/filesystem.manifest-remove"
+fi
+du -sx --block-size=1 "$root" | cut -f1 > "$iso/casper/filesystem.size"
+rm -f "$iso/casper/filesystem.squashfs"
+mksquashfs "$root" "$iso/casper/filesystem.squashfs" -comp xz -b 1M -Xbcj x86 -noappend -quiet
+
+# ---------------------------------------------------------------- 5. boot menus and disc info
+log "Renaming Cinnamon to $EDITION in the boot menus"
+sed -i "s/Cinnamon/$EDITION/g" "$iso/boot/grub/grub.cfg" "$iso/isolinux/"*.cfg "$iso/.disk/info" 2>/dev/null || true
+[ -f "$iso/.disk/README.diskdefines" ] && sed -i "s/Cinnamon/$EDITION/g" "$iso/.disk/README.diskdefines"
+grep -q "$EDITION" "$iso/boot/grub/grub.cfg" || { echo "grub.cfg was not renamed" >&2; exit 1; }
+
+rm -f "$iso/isolinux/boot.cat"     # xorriso writes a new boot catalog
+(cd "$iso" && find . -type f ! -name md5sum.txt ! -path ./isolinux/isolinux.bin -print0 |
+    sort -z | xargs -0 md5sum > md5sum.txt)
+
+# ---------------------------------------------------------------- 6. ISO
+# Same options Mint used (.disk/mkisofs): hybrid BIOS (isolinux) + UEFI (shim/grub in efi.img) image,
+# with the MBR boot code taken from the input ISO.
+log "Writing $OUT"
+dd if="$IN" of="$WORK/isohdpfx.bin" bs=432 count=1 status=none
+rm -f "$OUT"
+xorriso -as mkisofs -R -r -J -joliet-long -l -cache-inodes -iso-level 3 \
+    -isohybrid-mbr "$WORK/isohdpfx.bin" -partition_offset 16 \
+    -A "Linux Mint Live" -publisher "Linux Mint" -V "$VOLID" \
+    -b isolinux/isolinux.bin -c isolinux/boot.cat -no-emul-boot -boot-load-size 4 -boot-info-table \
+    -eltorito-alt-boot -e boot/grub/efi.img -no-emul-boot -isohybrid-gpt-basdat -isohybrid-apm-hfsplus \
+    -o "$OUT" "$iso"
+[ -s "$OUT" ] || { echo "xorriso failed" >&2; exit 1; }
+xorriso -indev "$OUT" -report_el_torito plain 2>/dev/null | grep -E 'El Torito boot img|Volume Id' || true
+[ -n "${SUDO_UID:-}" ] && chown "$SUDO_UID:$SUDO_GID" "$OUT" "$(dirname "$OUT")"
+(cd "$(dirname "$OUT")" && sha256sum "$(basename "$OUT")" > "$(basename "$OUT").sha256")
+log "Done: $OUT ($(du -h "$OUT" | cut -f1))"
+echo "Workdir kept for inspection: $WORK (delete with: sudo rm -rf '$WORK')"
