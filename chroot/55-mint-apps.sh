@@ -2,8 +2,9 @@
 # Make Mint's own tools first-class Plasma apps: visible in the menu, and their windows tied to their
 # menu entries so the task manager and window switcher show the right icon.
 #
-#  - Several entries still say NotShowIn=KDE, left over from Mint's old KDE edition, so Driver
-#    Manager, Backup Tool, System Reports and Welcome were missing from Plasma's menu.
+#  - Driver Manager, Backup Tool, System Reports and Welcome have KDE entries of their own in
+#    applications/kde4/ (OnlyShowIn=KDE); their generic entries say NotShowIn=KDE and must stay
+#    hidden, or each shows twice. Those get the fixes below in their kde4/ entries.
 #  - Most tools never set a program name, so their Wayland app id is their script's file name
 #    ("mintdrivers.py", measured with KWin on the test VM), which matches no desktop entry: Plasma
 #    showed the generic Wayland icon. StartupWMClass ties the window to its entry.
@@ -20,6 +21,7 @@ mkdir -p "$DST"
 adjust() {
     entry=$1 wmclass=$2 icon=$3
     [ -f "$SRC/$entry" ] || { echo "mint-apps: $entry not installed, skipped"; return 0; }
+    mkdir -p "$(dirname "$DST/$entry")"
     python3 - "$SRC/$entry" "$DST/$entry" "$wmclass" "$icon" <<'EOF'
 import sys
 src, dst, wmclass, icon = sys.argv[1:]
@@ -38,26 +40,29 @@ for line in open(src, encoding="utf-8"):
             continue
         if key == "Icon" and icon != "-":
             s = "Icon=" + icon
-        if key == "NotShowIn":
-            kept = [d for d in s.split("=", 1)[1].split(";") if d and d != "KDE"]
-            if not kept:
-                continue
-            s = "NotShowIn=" + ";".join(kept) + ";"
     out.append(s)
 open(dst, "w", encoding="utf-8").write("\n".join(out) + "\n")
 EOF
-    grep -q '^NotShowIn=.*KDE' "$DST/$entry" && { echo "mint-apps: $entry is still hidden in Plasma" >&2; exit 1; }
     return 0
 }
 
-adjust mintdrivers.desktop          mintdrivers.py  -
-adjust mintbackup.desktop           mintbackup.py   -
-adjust mintreport.desktop           -               -
-adjust mintwelcome.desktop          mintwelcome.py  -
+adjust kde4/mintdrivers.desktop     mintdrivers.py  -
+adjust kde4/mintbackup.desktop      mintbackup.py   -
+adjust kde4/mintwelcome.desktop     mintwelcome.py  -
 adjust mintsources.desktop          mintSources.py  -
 adjust mintinstall-kde.desktop      mintinstall.py  mintinstall
 adjust mintlocale.desktop           mintlocale.py   -
 adjust mintstick-kde.desktop        mintstick.py    mintstick
 adjust mintstick-format-kde.desktop -               mintstick
 
-echo "mint-apps: Driver Manager, Backup Tool, System Reports and Welcome are in the Plasma menu; Mint tools show their own icons"
+# Each Mint tool exactly once in the menu: the generic entries of the tools with a kde4/ entry stay
+# hidden in Plasma, and no copy made here may un-hide one.
+for n in mintdrivers mintbackup mintreport mintwelcome; do
+    [ -f "$SRC/kde4/$n.desktop" ] || continue
+    for f in "$SRC/$n.desktop" "$DST/$n.desktop"; do
+        [ -f "$f" ] || continue
+        grep -q '^NotShowIn=.*KDE' "$f" || { echo "mint-apps: $f would show $n twice in Plasma" >&2; exit 1; }
+    done
+done
+
+echo "mint-apps: each Mint tool is in the Plasma menu once and shows its own icon"
